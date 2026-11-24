@@ -1,0 +1,45 @@
+[build-system]
+requires = ["hatchling>=1.21"]
+build-backend = "hatchling.build"
+
+[project]
+name = "senswear-mouse"
+version = "0.1.0"
+description = "Use a SensWear wearable as a mouse: IMU moves the cursor, the touch strip clicks, scrolls and drags."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "Sensera Technologies" }]
+keywords = ["senswear", "ble", "wearable", "mouse", "imu", "air-mouse"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: End Users/Desktop",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: System :: Hardware",
+]
+dependencies = [
+  "senswear>=0.4.0",
+  "bleak>=0.22.0",
+]
+
+[project.optional-dependencies]
+# Cursor control on macOS/Linux (Windows uses the built-in ctypes backend).
+pynput = ["pynput>=1.7.6"]
+dev = ["pytest>=8.0.0", "pytest-asyncio>=0.23"]
+
+[project.urls]
+Homepage = "https://github.com/Sens-Wear/applications-mouse"
+SDK = "https://github.com/Sens-Wear/python-sdk"
+
+[project.scripts]
+senswear-mouse = "senswear_mouse.app:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["senswear_mouse"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

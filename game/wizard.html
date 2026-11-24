@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ring Wizard</title>
+<meta name="description" content="Cast spells with the wrist gestures your SensWear ring's IMU detects: flick in, flick out and shake.">
+<style>
+  :root {
+    --panel: rgba(9, 16, 38, 0.86);
+    --panel-border: rgba(150, 190, 255, 0.25);
+    --text: #e8f3ff;
+    --muted: #9fb3d6;
+    --accent: #5ad1ff;
+    --gold: #ffd166;
+    --danger: #ff6b6b;
+    --fire: #ff8a3d;
+    --ice: #7fe3ff;
+    --storm: #c792ff;
+    --ok: #6ee7a8;
+    --font: "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #050b18; color: var(--text); font-family: var(--font); }
+  body { user-select: none; -webkit-user-select: none; }
+  #game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+
+  #hud {
+    position: fixed; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 18px;
+    padding: 10px 18px; pointer-events: none; font-size: 18px; font-weight: 600;
+    background: linear-gradient(rgba(4, 8, 22, 0.8), rgba(4, 8, 22, 0));
+  }
+  #hud .stat { display: flex; align-items: baseline; gap: 6px; }
+  #hud .label { color: var(--muted); font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; }
+  #hud .value { font-variant-numeric: tabular-nums; }
+  #hud .spacer { flex: 1; }
+  #hud #combo { color: var(--gold); }
+  #hud #lives { letter-spacing: 2px; color: var(--danger); }
+  #hud #lives .lost { opacity: 0.25; color: var(--text); }
+  .pill { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.1); font-size: 14px; font-weight: 600; }
+  .pill .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+  .pill.on .dot { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .pill.wait .dot { background: var(--gold); }
+  .pill.off .dot { background: var(--danger); }
+  #last-gesture { color: var(--muted); font-weight: 500; }
+  #last-gesture b { color: var(--text); }
+
+  #overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; background: radial-gradient(ellipse at center, rgba(12, 22, 56, 0.45), rgba(3, 6, 16, 0.82)); }
+  #overlay.hidden, #practice.hidden { display: none; }
+  .card {
+    width: min(780px, 94vw); max-height: 94vh; overflow: auto; padding: 28px 34px; border-radius: 22px;
+    background: var(--panel); border: 1px solid var(--panel-border); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
+    text-align: center; backdrop-filter: blur(10px);
+  }
+  .card h1 { margin: 0 0 6px; font-size: 44px; letter-spacing: 0.02em; }
+  .card h1 .ring { display: inline-block; width: 0.8em; height: 0.8em; border: 0.16em solid var(--accent); border-radius: 50%; vertical-align: -0.08em; margin-right: 0.25em; box-shadow: 0 0 18px var(--accent); }
+  .card h2 { margin: 0 0 10px; font-size: 30px; }
+  .card p { margin: 8px 0; color: var(--muted); font-size: 17px; line-height: 1.45; }
+  .card p.big { color: var(--text); font-size: 20px; }
+  .card .score { font-size: 56px; font-weight: 700; color: var(--gold); margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
+  .note { font-size: 14px !important; margin-top: 12px !important; }
+  kbd { font-family: inherit; padding: 1px 6px; border-radius: 6px; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.15); font-size: 0.9em; }
+
+  .spells { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 18px 0; text-align: left; }
+  .spell { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08); border-left: 4px solid var(--c); }
+  .spell b { display: block; font-size: 17px; }
+  .spell span { display: block; color: var(--c); font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
+  .spell small { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; line-height: 1.3; }
+  .fire { --c: var(--fire); } .ice { --c: var(--ice); } .storm { --c: var(--storm); }
+  canvas.icon { width: 44px; height: 44px; flex: none; }
+
+  .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; margin: 14px 0 4px; }
+  button.action {
+    display: inline-flex; align-items: center; gap: 12px; font: inherit; font-size: 20px; font-weight: 600; color: #06101f;
+    background: var(--accent); border: 0; border-radius: 16px; padding: 14px 26px 14px 16px; cursor: pointer;
+    box-shadow: 0 10px 24px rgba(90, 209, 255, 0.3);
+  }
+  button.action b { font-weight: 800; }
+  button.action.secondary { background: rgba(255, 255, 255, 0.12); color: var(--text); box-shadow: none; }
+  button.action.plain { padding: 14px 26px; }
+  button.action canvas.icon { width: 36px; height: 36px; background: rgba(6, 16, 31, 0.85); border-radius: 50%; }
+  .stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 22px; margin: 10px 0 14px; color: var(--muted); font-size: 15px; }
+  .stats b { color: var(--text); }
+
+  #practice {
+    position: fixed; top: 58px; left: 50%; transform: translateX(-50%); width: min(880px, 94vw); padding: 18px 22px;
+    border-radius: 20px; background: var(--panel); border: 1px solid var(--panel-border); backdrop-filter: blur(8px);
+  }
+  #practice h2 { margin: 0 0 4px; font-size: 24px; }
+  #practice h3 { margin: 14px 0 6px; font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+  #practice p { margin: 0 0 12px; color: var(--muted); }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px; border-radius: 16px; background: rgba(255, 255, 255, 0.05); border: 2px solid rgba(255, 255, 255, 0.08); text-align: center; transition: background 0.35s ease, border-color 0.35s ease, transform 0.15s ease; }
+  .tile b { font-size: 19px; }
+  .tile .how { color: var(--muted); font-size: 13px; line-height: 1.3; min-height: 2.6em; }
+  .tile .count { font-size: 30px; font-weight: 800; color: var(--c); font-variant-numeric: tabular-nums; }
+  .tile canvas.icon { width: 56px; height: 56px; }
+  .tile.hit { background: color-mix(in srgb, var(--c) 30%, transparent); border-color: var(--c); transform: scale(1.04); transition: none; }
+  #feed { list-style: none; margin: 0; padding: 0; max-height: 170px; overflow: hidden; font-size: 14px; }
+  #feed li { display: flex; gap: 10px; padding: 4px 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
+  #feed li .t { color: var(--muted); min-width: 64px; font-variant-numeric: tabular-nums; }
+  #feed li .k { min-width: 70px; color: var(--muted); text-transform: uppercase; font-size: 12px; letter-spacing: 0.06em; padding-top: 2px; }
+  #feed li.gesture .k { color: var(--gold); }
+  #feed li .src { margin-left: auto; color: var(--muted); }
+  #feed li.empty { color: var(--muted); }
+  #practice .actions { margin-top: 12px; }
+
+  #toast { position: fixed; left: 50%; top: 64px; transform: translateX(-50%); padding: 10px 18px; border-radius: 12px; background: var(--panel); border: 1px solid var(--panel-border); font-size: 18px; font-weight: 600; pointer-events: none; opacity: 0; transition: opacity 0.2s ease; max-width: 80vw; text-align: center; z-index: 5; }
+  #toast.show { opacity: 1; }
+  #flash { position: fixed; inset: 0; pointer-events: none; background: var(--danger); opacity: 0; }
+  @media (max-width: 720px) { .spells, .tiles { grid-template-columns: 1fr; } #hud { flex-wrap: wrap; gap: 8px 14px; font-size: 15px; } }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="flash"></div>
+
+<div id="hud">
+  <div class="stat"><span class="label">Score</span><span class="value" id="score">0</span></div>
+  <div class="stat"><span class="label">Combo</span><span class="value" id="combo">x1</span></div>
+  <div class="stat" id="lives-stat"><span class="label">Lives</span><span class="value" id="lives"></span></div>
+  <div class="stat"><span class="label">Banished</span><span class="value" id="banished">0</span></div>
+  <div class="stat"><span class="label">Best</span><span class="value" id="best">0</span></div>
+  <div class="spacer"></div>
+  <div id="last-gesture"></div>
+  <div class="pill" id="conn"><span class="dot"></span><span id="conn-text">Connecting</span></div>
+</div>
+
+<section id="practice" class="hidden" aria-label="Practice">
+  <h2>Practice: try each gesture</h2>
+  <p>Each gesture the ring recognizes lights up its card and casts a spell into the sky.</p>
+  <div class="tiles">
+    <div class="tile fire" data-spell="flick_in"><canvas class="icon" data-icon="flick_in"></canvas><b>Flick in</b><span class="how">Twist your wrist quickly inward, then back</span><span class="count">0</span></div>
+    <div class="tile ice" data-spell="flick_out"><canvas class="icon" data-icon="flick_out"></canvas><b>Flick out</b><span class="how">Twist your wrist quickly outward, then back</span><span class="count">0</span></div>
+    <div class="tile storm" data-spell="shake"><canvas class="icon" data-icon="shake"></canvas><b>Shake</b><span class="how">Give your hand a short, quick shake</span><span class="count">0</span></div>
+  </div>
+  <h3>Everything the IMU reports</h3>
+  <ul id="feed"><li class="empty">Nothing yet. Move your hand or try a gesture.</li></ul>
+  <div class="actions">
+    <button class="action plain" data-action="play">Play</button>
+    <button class="action plain secondary" data-action="menu">Back to menu</button>
+  </div>
+</section>
+
+<div id="toast"></div>
+
+<div id="overlay">
+  <div class="card" id="card"></div>
+</div>
+
+<script src="wizard.js"></script>
+</body>
+</html>
